@@ -2723,7 +2723,7 @@ function clearance(x,z){
  return m;
 }
 /* ---- UI ---- */
-const btn=document.createElement('button');btn.id='btandem';
+const btn=document.createElement('button');btn.id='btandem';btn.textContent='🚲 Ride bicycle (X)';
 btn.style.cssText='position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(262px + env(safe-area-inset-bottom,0px));z-index:56;display:none';
 document.body.appendChild(btn);
 btn.addEventListener('pointerdown',e=>e.stopPropagation());
@@ -3752,7 +3752,22 @@ function setOn(v,silent){on=!!v;xbtn.classList.toggle('on',on);
   if(!silent&&B.say)B.say('Bini','Snow! The garden turned into Christmas!',4200);
   bell(1046,.0,.05);bell(1318,.16,.045);bell(1568,.32,.04)}
  else if(act.id)endAct(true)}
-xbtn.onclick=e=>{e.stopPropagation();setOn(!on)};
+xbtn.onclick=e=>{e.stopPropagation();setOn(!on);
+ try{localStorage.setItem('bini-xmas-choice',on?'on':'off')}catch(_){}};
+/* First opening of this version: Christmas ON + greeting on enter.
+   Once toggled, the saved choice is respected every time. */
+(function(){const go=document.getElementById('go');if(!go)return;
+ go.addEventListener('click',()=>{let choice=null;
+  try{choice=localStorage.getItem('bini-xmas-choice')}catch(_){}
+  if(choice==='off')return;
+  setOn(true,true);
+  if(choice===null){try{localStorage.setItem('bini-xmas-choice','on')}catch(_){}
+   setTimeout(()=>{const d=document.getElementById('toast');
+    if(d){d.textContent='🎄 Merry Christmas, Bini! 🎄';
+     d.style.fontSize='clamp(28px,6vw,46px)';d.style.opacity='1';
+     setTimeout(()=>{d.style.opacity='0';d.style.fontSize=''},5600)}},3000);
+   if(B.say)B.say('Bini','Merry Christmas! The garden is all snowy and sparkly!',5200);
+  }})})();
 const hl=document.getElementById('hint');
 if(hl)hl.insertAdjacentHTML('beforeend',' · 🎄 Christmas mode · X snow activities');
 
@@ -4682,7 +4697,9 @@ function stepFight(dt){
 let blinkT=2.4,blinkK=0;
 function walkPose(dt){
  const xon=xmasOn();
- bHat.visible=bScarf.visible=xon;
+ /* Santa gift star+scarf replaces the Christmas hat/scarf while worn */
+ const giftOn=!!(B.santa&&B.santa.state&&B.santa.state().wearing);
+ bHat.visible=bScarf.visible=xon&&!giftOn;
  if(pHat)pHat.visible=xon;
  if(pScarf)pScarf.visible=xon;
  /* blink (Bini; Pallav already blinks in pStep) */
@@ -5128,8 +5145,19 @@ function items(){
   ()=>{try{if(window.BG&&window.BG.releaseLantern)window.BG.releaseLantern()}catch(e){}}]);
  /* ROOT FIX: snowball hardcoded too when Christmas is on — no
     extraActions/busy gate can hide it. Fresh window.BG lookup. */
- try{if(window.BG&&window.BG.christmas&&window.BG.christmas.on&&window.BG.christmas.on())
-  L.push(['❄️ Snowball',()=>{try{if(window.BG&&window.BG.snowball)window.BG.snowball.toggle()}catch(e){}}])}catch(e){}
+ try{if(window.BG&&window.BG.christmas&&window.BG.christmas.on&&window.BG.christmas.on()){
+  L.push(['❄️ Snowball',()=>{try{if(window.BG&&window.BG.snowball)window.BG.snowball.toggle()}catch(e){}}]);
+  L.push(['🎅 Call Santa',()=>{try{if(window.BG&&window.BG.santa)window.BG.santa.call()}catch(e){}}]);
+  L.push(['🧦 Check the stocking',()=>{try{if(window.BG&&window.BG.stockingGift)window.BG.stockingGift()}catch(e){}}]);
+ }}catch(e){}
+ /* outfit on/off toggles live ONLY in this Actions menu, never on
+    the default screen / ctxbar / hint / X (user, 2026-12-25) */
+ try{const ss=window.BG&&window.BG.santa&&window.BG.santa.state&&window.BG.santa.state();
+  if(ss&&ss.gift==='dressed')L.push([ss.outfit?'🐱 Cat outfit: ON — turn off':'🐱 Cat outfit: OFF — turn on',
+   ()=>{try{window.BG.santa.toggleCatOutfit()}catch(e){}}]);
+  if(ss&&ss.biniGift==='wearing')L.push([ss.wearing?'⭐ Star+scarf: ON — turn off':'⭐ Star+scarf: OFF — turn on',
+   ()=>{try{window.BG.santa.toggleBiniOutfit()}catch(e){}}]);
+ }catch(e){}
  const add=arr=>{for(const it of arr||[]){
   if(it&&!/lantern|snowball/i.test(it[0]))L.push(it)}};
  try{add(window.BG&&window.BG.extraActions&&window.BG.extraActions())}catch(e){}
@@ -5224,6 +5252,9 @@ function primary(){
   if(sid){const bb=byId('backbtn');if(bb)return bb}}catch(err){}
  /* meeting cutscene: X does nothing, hint says so */
  if(document.body.dataset.actionLock==='meet')return null;
+ e=byId('bgift');if(e)return e;
+ e=byId('bwear');if(e)return e;
+ e=byId('bdress');if(e)return e;
  e=byId('btandem');if(e&&/get off/i.test(e.textContent))return e;
  e=byId('bbal');if(e&&/land|cancel/i.test(e.textContent))return e;
  {const r3=document.getElementById('ipr3');
@@ -5252,7 +5283,7 @@ function primary(){
   if(vis(cb)){const bs=[...cb.querySelectorAll('button')]
     .filter(b=>!/pet the cat|give a treat/i.test(b.textContent));
    snow=bs.find(x=>/snowball/i.test(x.textContent))||null;
-   const pri=[/throw/i,/get off|land|cancel/i,/done|leave/i,/get up/i,
+   const pri=[/throw/i,/get off|land|cancel/i,/done|leave/i,/get up/i,/open.*gift|wear.*hairpin|star hairpin|dress.*cat|cat outfit/i,
     /paper boat/i,/balloon/i,/bicycle|ride/i,/telescope/i,/campfire/i,
     /sit on blanket|sit on bench|sit together/i,/talk/i];
    for(const re of pri){const b=bs.find(x=>re.test(x.textContent));if(b)return b}
@@ -5456,6 +5487,11 @@ function nearGuide(){
    if(d(3,7)<5.2)near.push('🎄 Christmas tree — tap a Christmas activity');
    if(d(.2,4.2)<3.6)near.push('⛄ Snowman spot — tap Build snowman');
    if(d(-3.6,2.6)<3.6)near.push('👼 Snow angel spot — tap Snow angel');}
+  try{const ss=B.santa&&B.santa.state&&B.santa.state();
+   if(ss&&ss.gift==='gift'&&d(ss.gx,ss.gz)<3.2)near.push('🎁 Santa gift — tap Open Santa gift');
+   if(ss&&(ss.gift==='opened')&&typeof c!=='undefined'&&d(c.x,c.z)<3.5)near.push('🐱 Cat gift — tap Dress the cat');
+   if(ss&&ss.biniGift==='opened')near.push('⭐ Bini gift — tap Wear star hairpin + scarf');
+   if(ss&&ss.phase==='pause')near.push('🎅 Santa is here on the snow!')}catch(e){}
   if(B.PS&&B.PG&&B.PG.met&&d(B.PS.x,B.PS.z)<4.5)near.push('💛 Pallav — tap Talk / Hold hands / Follow me');
   try{if(typeof c!=='undefined'&&d(c.x,c.z)<3.2)near.push('🐱 Cat — tap her, or ✨ Actions for pet / treat')}catch(e){}
   if(near.length)return '👉 Near: '+near.join('  ·  ');
@@ -5736,7 +5772,7 @@ st.textContent=`
 #ctxbar button:active{background:rgba(190,60,130,.95)}
 body.ctxon #ipr,body.ctxon #ipr2,body.ctxon #ipr3,body.ctxon #ipr4,
 body.ctxon #xbar,body.ctxon #bbal,body.ctxon #btandem,body.ctxon #bscope,
-body.ctxon #bboat,body.ctxon #snowbtn,body.ctxon #bbell,body.ctxon #bcamp{
+body.ctxon #bboat,body.ctxon #snowbtn,body.ctxon #bbell,body.ctxon #bcamp,body.ctxon #bgift,body.ctxon #bdress,body.ctxon #bwear,body.actopen #bgift,body.actopen #bdress,body.actopen #bwear{
  opacity:0!important;pointer-events:none!important}
 body.ctxon #ipr button,body.ctxon #ipr2 button,body.ctxon #ipr3 button,
 body.ctxon #ipr4 button,body.ctxon #xbar button{pointer-events:none!important}
@@ -5788,6 +5824,9 @@ function collect(){
   single('snowbtn',!!(window.BG&&window.BG.christmas&&window.BG.christmas.on&&window.BG.christmas.on()));
   single('bcamp',d(2,-9)<3.6&&!(window.BG&&window.BG.campfire&&window.BG.campfire.on&&window.BG.campfire.on()));
   single('bcamp2',d(17.6,13.8)<3.6&&!(window.BG&&window.BG.campfire&&window.BG.campfire.on&&window.BG.campfire.on()));
+  single('bgift',!!(window.BG&&window.BG.santa&&window.BG.santa.giftNear&&window.BG.santa.giftNear()));
+  single('bdress',!!(window.BG&&window.BG.santa&&window.BG.santa.dressNear&&window.BG.santa.dressNear()));
+  single('bwear',!!(window.BG&&window.BG.santa&&window.BG.santa.wearNear&&window.BG.santa.wearNear()));
   /* blanket fallback if its bar never populated */
   if(d(5,-4.5)<3.2&&![...seen].some(l=>/blanket|get up/i.test(l)))
    add(g.sitOn?'Get up':'🧺 Sit on blanket (E)',
@@ -5908,7 +5947,7 @@ st.textContent=`
 #ctxbar{background:transparent!important;border:none!important;box-shadow:none!important;padding:4px!important;gap:6px!important;max-height:96px!important}
 #ctxbar button,#actbtn,#backbtn,#actmenu button,
 #ipr button,#ipr2 button,#ipr3 button,#ipr4 button,#xbar button,
-#bboat,#bscope,#btandem,#bbell,#bbal,#snowbtn,#throwbtn,#snowcancel,
+#bboat,#bscope,#btandem,#bbell,#bbal,#snowbtn,#throwbtn,#snowcancel,#bgift,#bdress,#bwear,
 #btns button{
  background:rgba(20,16,40,.35)!important;color:#fff!important;
  border:none!important;outline:none!important;
@@ -6639,20 +6678,20 @@ function step(dt){
      thighs/shins clearly visible in front of the log */
   girl.position.set(A.x+fx*.14,H(A.x,A.z),A.z+fz*.14);
   girl.rotation.y=FACE;
-  gb.position.set(0,-.30+Math.sin(t*1.55)*.004,-.04);
-  gb.rotation.set(.10,0,0);
-  dress.position.set(0,.60,.20);dress.rotation.x=-.70;
-  dress.scale.set(.98,.45,.98);
-  legL.scale.set(1.6,1.35,1.6);legR.scale.set(1.6,1.35,1.6);
-  legL.rotation.set(-1.55,0,.12);legR.rotation.set(-1.50,0,-.12);
+  gb.position.set(0,-.20+Math.sin(t*1.55)*.004,-.02);
+  gb.rotation.set(.06,0,0);
+  dress.position.set(0,.68,.10);dress.rotation.x=-.38;
+  dress.scale.set(.95,.62,.95);
+  legL.scale.set(1,1,1);legR.scale.set(1,1,1);
+  legL.rotation.set(-1.22,0,.08);legR.rotation.set(-1.18,0,-.08);
   const bkl=legL.userData.knee,bkr=legR.userData.knee;
-  if(bkl)bkl.rotation.x=.88+Math.sin(t*1.7)*.06;
-  if(bkr)bkr.rotation.x=.88-Math.sin(t*1.7)*.06;
+  if(bkl)bkl.rotation.x=.72+Math.sin(t*1.7)*.05;
+  if(bkr)bkr.rotation.x=.72-Math.sin(t*1.7)*.05;
   /* cat: curled upright on the ground by Bini's feet, never flying.
      Absolute last writer: overrides cat AI sit-pitch / jump / held. */
   {const cx=A.x+Math.cos(FACE)*.85+fx*.55,cz=A.z-Math.sin(FACE)*.85+fz*.55;
    c.x=cx;c.z=cz;c.y=0;c.vy=0;c.rot=FACE;c.sit=1;c.pet=0;
-   cat.position.set(cx,H(cx,cz),cz);cat.rotation.set(0,FACE,0);
+   cat.position.set(cx,H(cx,cz),cz);cat.rotation.set(0,FACE,0);cat.scale.set(1,1,1);
    ct.rotation.set(-.18,0,0);ct.position.set(0,0,0);ct.scale.setScalar(1);
    cl[0].rotation.x=.55;cl[1].rotation.x=.55;
    cl[2].rotation.x=-.55;cl[3].rotation.x=-.55;
@@ -6780,6 +6819,383 @@ function step(dt){
 const _wSR=worldStep;worldStep=dt=>{_wSR(dt);step(dt)};
 if(window.BG)window.BG.sitRules={state:()=>({active:active(),
  surface:surface(),pallavSt:B.PS?B.PS.st:null})};
+})();
+
+/* Santa ground ride + cat gift (user spec 2026-12-25):
+   Santa does NOT fly — sleigh rides on the snow with reindeer,
+   arrives near Bini, leaves a gift, departs. Gift = cute clothes
+   + hat for the cat; Bini dresses the cat, cat happy.
+   Light: ~30 small meshes total, no lights/textures. */
+(()=>{
+'use strict';const B=window.BG||{};
+const M=c=>new T.MeshLambertMaterial({color:c});
+const mk=(parent,geo,c,x,y,z,sx,sy,sz)=>{const m=new T.Mesh(geo,M(c));
+ m.position.set(x,y,z);if(sx)m.scale.set(sx,sy,sz);parent.add(m);return m};
+const BOX=new T.BoxGeometry(1,1,1),SPH=new T.SphereGeometry(1,10,8),
+ CYL=new T.CylinderGeometry(1,1,1,10),CONE=new T.ConeGeometry(1,1,10);
+/* ---- sleigh + Santa + reindeer (forward = +x, runners on y=0) ---- */
+const grp=new T.Group();grp.visible=false;scene.add(grp);
+mk(grp,BOX,0xb03040,0,.55,0,2.4,.7,1.15);            /* sleigh body */
+mk(grp,BOX,0xd04050,-1.15,.95,0,.22,.95,1.15);       /* back rest */
+mk(grp,BOX,0xffd27a,0,.92,.58,2.4,.1,.08);mk(grp,BOX,0xffd27a,0,.92,-.58,2.4,.1,.08);
+for(const sz of[-.48,.48]){mk(grp,BOX,0xffd27a,.1,.07,sz,3.4,.09,.09);
+ const tip=mk(grp,BOX,0xffd27a,1.85,.22,sz,.55,.09,.09);tip.rotation.z=.6;
+ mk(grp,BOX,0x8a5a33,-.8,.28,sz,.09,.4,.09);mk(grp,BOX,0x8a5a33,.8,.28,sz,.09,.4,.09)}
+mk(grp,BOX,0x3a9a5a,.85,.85,0,.75,.65,.8);            /* toy sack */
+mk(grp,SPH,0xffd27a,.85,1.25,.2,.16,.16,.16);
+/* Santa seated */
+const santa=new T.Group();santa.position.set(-.45,.85,0);grp.add(santa);
+mk(santa,SPH,0xd04050,0,.32,0,.42,.45,.4);            /* belly */
+mk(santa,SPH,0xf2c9a0,0,.88,0,.29,.29,.29);           /* face */
+mk(santa,SPH,0xffffff,.12,.68,0,.26,.34,.3);          /* beard */
+const hat=mk(santa,CONE,0xd04050,-.05,1.28,0,.3,.55,.3);hat.rotation.z=.35;
+mk(santa,SPH,0xffffff,-.22,1.52,0,.11,.11,.11);       /* pompom */
+mk(santa,SPH,0xffffff,0,1.08,0,.3,.09,.3);            /* hat brim */
+const sArm=new T.Group();sArm.position.set(.1,.55,.42);santa.add(sArm);
+mk(sArm,CYL,0xd04050,0,-.24,0,.09,.5,.09);mk(sArm,SPH,0xf2c9a0,0,-.52,0,.1,.1,.1);
+mk(santa,CYL,0xd04050,.1,.55,-.42,.09,.5,.09);
+mk(santa,BOX,0x35302c,.42,-.05,.22,.55,.16,.18);mk(santa,BOX,0x35302c,.42,-.05,-.22,.55,.16,.18);
+/* reindeer with trotting leg pivots */
+const deer=[];
+for(let i=0;i<3;i++){const d=new T.Group();
+ d.position.set(3.4+i*2.3,0,(i-1)*1.05);grp.add(d);
+ mk(d,BOX,0xa87c50,0,.78,0,1.35,.58,.52);
+ const hd=mk(d,BOX,0x9a7a55,.88,1.12,0,.58,.42,.4);
+ mk(d,BOX,0x6a4a2a,.72,1.48,.16,.07,.42,.07).rotation.z=-.5;
+ mk(d,BOX,0x6a4a2a,.72,1.48,-.16,.07,.42,.07).rotation.z=-.5;
+ if(i===1)mk(d,SPH,0xff3040,1.2,1.1,0,.15,.15,.15)
+   .material=new T.MeshBasicMaterial({color:0xff3040});
+ mk(d,BOX,0xc22e3e,.62,.92,0,.16,.3,.46);             /* harness collar */
+ const legs=[];
+ for(const[lx,lz]of[[-.48,.18],[.48,.18],[-.48,-.18],[.48,-.18]]){
+  const lp=new T.Group();lp.position.set(lx,.58,lz);d.add(lp);
+  mk(lp,BOX,0x7a5a3a,0,-.27,0,.13,.56,.13);
+  mk(lp,BOX,0x35302c,.03,-.55,0,.18,.07,.14);legs.push(lp)}
+ deer.push({d,legs,hd})}
+/* ---- warm golden glow: sleigh lanterns, trim lights, trail ---- */
+const glowSpr=(parent,x,y,z,sc,col,op)=>{const sp=new T.Sprite(
+ new T.SpriteMaterial({map:glowT,color:col||0xffc46b,transparent:true,
+  depthWrite:false,blending:T.AdditiveBlending,opacity:op==null?.85:op}));
+ sp.scale.set(sc,sc,1);sp.position.set(x,y,z);parent.add(sp);return sp};
+const lanterns=[];
+for(const[lx,lz]of[[1.35,.62],[1.35,-.62],[-1.35,.62],[-1.35,-.62]]){
+ mk(grp,BOX,0x8a5a33,lx,1.02,lz,.05,.34,.05);
+ const bulb=mk(grp,SPH,0xffd98a,lx,1.24,lz,.11,.13,.11);
+ bulb.material=new T.MeshBasicMaterial({color:0xffe2a0});
+ lanterns.push(glowSpr(grp,lx,1.24,lz,1.15))}
+const trimLights=[];
+for(let i=0;i<9;i++){const lx=-1.1+i*.28;
+ for(const lz of[.6,-.6]){const b=mk(grp,SPH,i%2?0xffd98a:0xff9ab8,lx,.98,lz,.05,.05,.05);
+  b.material=new T.MeshBasicMaterial({color:i%2?0xffd98a:0xff9ab8});trimLights.push(b)}}
+const sleighGlow=glowSpr(grp,0,.8,0,5.2,0xffb85c,.34);
+/* golden sparkle trail behind the runners (points, recycled) */
+const TRN=90,trPos=new Float32Array(TRN*3),trLife=new Float32Array(TRN);
+const trGeo=new T.BufferGeometry();
+trGeo.setAttribute('position',new T.BufferAttribute(trPos,3));
+const trail=new T.Points(trGeo,new T.PointsMaterial({size:.34,map:glowT,
+ color:0xffcf7a,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+ opacity:.9}));
+trail.frustumCulled=false;trail.visible=false;scene.add(trail);
+let trHead=0,trAcc=0;
+function trailStep(dt,moving){trail.visible=grp.visible;
+ for(let i=0;i<TRN;i++){if(trLife[i]>0){trLife[i]-=dt;
+   trPos[i*3+1]+=dt*.35;if(trLife[i]<=0)trPos[i*3+1]=-50}}
+ trAcc+=dt*(moving>.05?26:0);
+ while(trAcc>=1){trAcc-=1;const i=trHead;trHead=(trHead+1)%TRN;
+  const back=1.6+Math.random()*1.4,side=(Math.random()<.5?-.48:.48);
+  const ca=Math.cos(grp.rotation.y),sa=Math.sin(grp.rotation.y);
+  /* grp forward is +x rotated by -rotation.y around Y */
+  trPos[i*3]=grp.position.x-Math.cos(-grp.rotation.y)*back+Math.sin(-grp.rotation.y)*side;
+  trPos[i*3+2]=grp.position.z+Math.sin(-grp.rotation.y)*back+Math.cos(-grp.rotation.y)*side;
+  trPos[i*3+1]=grp.position.y+.12+Math.random()*.25;trLife[i]=1.1+Math.random()*.7}
+ trGeo.attributes.position.needsUpdate=true}
+/* Santa glowing trim: hat brim + pompom light, coat buttons, belt glow */
+const pomGlow=glowSpr(santa,-.22,1.52,0,.75,0xfff0c0,.9);
+for(let i=0;i<3;i++){const b=mk(santa,SPH,0xffd98a,.4,.5-i*.22,0,.045,.045,.045);
+ b.material=new T.MeshBasicMaterial({color:0xffe2a0})}
+const brimGlow=glowSpr(santa,0,1.1,0,1.0,0xffd9a0,.45);
+/* reins */
+for(const sz of[-.4,.4]){const r=mk(grp,BOX,0x6a4a2a,2.1,1.0,sz,2.6,.035,.035);
+ r.rotation.z=-.06}
+/* ---- gift box (left on the snow) ---- */
+const giftGrp=new T.Group();giftGrp.visible=false;scene.add(giftGrp);
+mk(giftGrp,BOX,0xc22e3e,0,.26,0,.62,.52,.62);
+mk(giftGrp,BOX,0xffd27a,0,.26,0,.66,.54,.14);
+mk(giftGrp,BOX,0xffd27a,0,.26,0,.14,.54,.66);
+const lid=new T.Group();lid.position.set(0,.55,0);giftGrp.add(lid);
+mk(lid,BOX,0xd04050,0,.07,0,.7,.14,.7);
+mk(lid,SPH,0xffd27a,0,.2,.1,.13,.09,.13);mk(lid,SPH,0xffd27a,0,.2,-.1,.13,.09,.13);
+/* mini clothes revealed inside */
+const mini=new T.Group();mini.position.y=.55;mini.visible=false;giftGrp.add(mini);
+const miniHat=mk(mini,CONE,0x8e2453,0,.34,0,.2,.36,.2);miniHat.rotation.z=.25;
+mk(mini,SPH,0xffffff,-.1,.52,0,.08,.08,.08);
+mk(mini,CYL,0xff8fb8,0,.05,0,.24,.3,.24);
+mk(mini,SPH,0xffffff,0,.05,.22,.07,.07,.04);
+/* mini Bini gift: glowing star hairpin + pink scarf, revealed on open */
+function starMesh(sc,col){const sh=new T.Shape();
+ for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?.45:1;
+  const x=Math.cos(a)*r,y=Math.sin(a)*r;i?sh.lineTo(x,y):sh.moveTo(x,y)}
+ sh.closePath();
+ const m=new T.Mesh(new T.ExtrudeGeometry(sh,{depth:.22,bevelEnabled:false}),
+  new T.MeshBasicMaterial({color:col||0xffe08a}));
+ m.scale.setScalar(sc);return m}
+const miniBini=new T.Group();miniBini.position.y=.55;miniBini.visible=false;
+giftGrp.add(miniBini);
+const miniStar=starMesh(.3);miniStar.position.set(0,.5,0);miniBini.add(miniStar);
+glowSpr(miniBini,0,.5,0,1.25,0xffe08a,.8);
+const miniScarf=mk(miniBini,new T.TorusGeometry(.24,.09,8,18),0x9d2c5f,0,.08,0);
+miniScarf.rotation.x=Math.PI/2.3;
+mk(miniBini,BOX,0x9d2c5f,.2,-.08,.14,.13,.34,.05);
+/* sparkle ring so the gift is findable */
+const ring=mk(giftGrp,new T.TorusGeometry(.62,.035,6,24),0xffd27a,0,.06,0);
+ring.rotation.x=Math.PI/2;ring.material=new T.MeshBasicMaterial({color:0xffd27a});
+/* ---- cat outfit: cute pink sweater + hat + scarf (hidden till dressed) ---- */
+const outfit=new T.Group();outfit.visible=false;ct.add(outfit);
+const sweater=mk(outfit,CYL,0xff8fb8,0,.3,-.03,.175,.36,.175);
+sweater.rotation.x=Math.PI/2;
+mk(outfit,SPH,0xffffff,0,.3,.16,.07,.07,.035);        /* chest pompom */
+const collar=mk(outfit,new T.TorusGeometry(.13,.04,6,16),0xffffff,0,.42,.2);
+collar.rotation.x=1.15;
+const scarf=mk(outfit,BOX,0xc22e3e,.1,.3,.24,.09,.26,.04);scarf.rotation.x=.25;
+const catHat=new T.Group();catHat.position.set(0,.1,0);catHat.rotation.z=.12;
+ch.add(catHat);outfit.userData.hat=catHat;catHat.visible=false;
+mk(catHat,CONE,0x8e2453,0,.08,0,.115,.22,.115);   /* deep rose, snug fit */
+mk(catHat,SPH,0xffffff,-.035,.2,0,.045,.045,.045);
+mk(catHat,SPH,0xffffff,0,-.03,0,.12,.035,.12);    /* snug brim on head */
+/* ---- Bini gift outfit: glowing star hairpin + cosy pink scarf ---- */
+const biniOutfit=new T.Group();biniOutfit.visible=false;head.add(biniOutfit);
+const hairStar=starMesh(.13);hairStar.position.set(.17,.15,.13);
+hairStar.rotation.set(-.15,.5,.25);biniOutfit.add(hairStar);
+const hairStarGlow=glowSpr(biniOutfit,.17,.15,.16,.42,0xffe08a,.6);
+mk(biniOutfit,BOX,0xd8b9f7,.13,.1,.1,.16,.025,.025).rotation.z=-.5;
+const biniScarf=new T.Group();biniScarf.visible=false;gb.add(biniScarf);
+const bsRing=mk(biniScarf,new T.TorusGeometry(.125,.048,8,20),0x9d2c5f,0,1.35,0);
+bsRing.rotation.x=Math.PI/2;
+mk(biniScarf,BOX,0x9d2c5f,-.085,1.17,.13,.085,.28,.035).rotation.z=.06;
+mk(biniScarf,BOX,0xffffff,-.085,1.06,.135,.085,.045,.037);
+mk(biniScarf,SPH,0xffffff,-.085,1.02,.14,.042,.042,.035);
+/* ---- state ---- */
+let phase='idle',phaseT=0,autoT=45,visitGift=0; /* 0 none,1 cat,2 bini */
+let giftState='';try{giftState=localStorage.getItem('bini-cat-gift')||''}catch(e){}
+let biniGift=''; /* '' | gift | opened | wearing */
+let S2={autoDone:false,gifts:0,visits:0};
+try{const raw=localStorage.getItem('bini-santa-v2');
+ if(raw)S2=Object.assign(S2,JSON.parse(raw))}catch(e){}
+try{biniGift=localStorage.getItem('bini-bini-gift')||''}catch(e){}
+/* migrate players who already met Santa / got the cat gift */
+if(giftState){S2.autoDone=true;if(S2.gifts<1)S2.gifts=1}
+if(biniGift&&S2.gifts<2)S2.gifts=2;
+const saveS2=()=>{try{localStorage.setItem('bini-santa-v2',JSON.stringify(S2))}catch(e){}};
+saveS2();
+let gx=5.5,gz=3.5; /* where the gift box sits */
+const stop={x:0,z:0},from={x:0,z:0},to={x:0,z:0};
+const saveGift=v=>{giftState=v;
+ try{localStorage.setItem('bini-cat-gift',v)}catch(e){}};
+const saveBiniGift=v=>{biniGift=v;
+ try{localStorage.setItem('bini-bini-gift',v)}catch(e){}};
+function placeGift(x,z,opened,which){gx=x;gz=z;
+ giftGrp.position.set(x,H(x,z),z);giftGrp.visible=true;
+ lid.visible=!opened;lid.position.set(0,.55,0);lid.rotation.set(0,0,0);
+ mini.visible=!!opened&&which!==2;
+ miniBini.visible=!!opened&&which===2}
+if(biniGift==='gift')placeGift(gx,gz,false,2);
+else if(biniGift==='opened')placeGift(gx,gz,true,2);
+else if(giftState==='gift')placeGift(gx,gz,false,1);
+else if(giftState==='opened')placeGift(gx,gz,true,1);
+try{if(giftState==='dressed'&&localStorage.getItem('bini-cat-outfit-on')!=='0'){
+  outfit.visible=true;catHat.visible=true}}catch(e){}
+try{if(biniGift==='wearing'&&localStorage.getItem('bini-bini-outfit-on')!=='0'){
+  biniOutfit.visible=true;biniScarf.visible=true}}catch(e){}
+/* to-do tasks */
+try{const XCAT=B.CATS?B.CATS.indexOf('Christmas'):6;
+ const NT=[
+  {id:'xsanta',c:XCAT,t:'Meet Santa on the snow',d:'Santa visits once on his own in Christmas mode. After that, tap ✨ Actions, then 🎅 Call Santa whenever Bini wants him to come.',h:'Santa rides on the snow here. Call him from ✨ Actions.',u:()=>!!(B.christmas&&B.christmas.on&&B.christmas.on())},
+  {id:'xcatgift',c:XCAT,t:'Dress the cat in Santa\'s gift',d:'Open Santa\'s gift, then stand near the cat and choose 🐱 Dress the cat (X). Cute clothes and a hat!',h:'Santa left something cute for the cat...',u:()=>!!(B.christmas&&B.christmas.on&&B.christmas.on())},
+  {id:'xbinigift',c:XCAT,t:'Wear Santa\'s gift for Bini',d:'Call Santa again from ✨ Actions. His second gift is for Bini: a glowing star hairpin and a cosy pink scarf. Open it, then choose ⭐ Wear star hairpin + scarf (X).',h:'Santa has a surprise just for Bini... call him again.',u:()=>!!(B.christmas&&B.christmas.on&&B.christmas.on())}];
+ for(const t of NT){if(B.TKM&&B.TKM[t.id])continue;t.vis=()=>true;
+  if(B.TK)B.TK.push(t);if(B.TKM)B.TKM[t.id]=t}}catch(e){}
+/* ---- buttons (ctxbar proxies these; X fires them) ---- */
+const mkBtn=(id,label,fn)=>{const b=document.createElement('button');
+ b.id=id;b.textContent=label;b.style.display='none';
+ b.onclick=e=>{e.stopPropagation();fn();b.blur()};
+ document.body.appendChild(b);return b};
+const giftBtn=mkBtn('bgift','🎁 Open Santa gift (X)',()=>openGift());
+const dressBtn=mkBtn('bdress','🐱 Dress the cat (X)',()=>dressCat());
+const wearBtn=mkBtn('bwear','⭐ Wear star hairpin + scarf (X)',()=>wearBini());
+const giftNear=()=>(giftState==='gift'||biniGift==='gift')&&
+ Math.hypot(g.x-gx,g.z-gz)<3.2;
+/* first dress/wear only: after that the on/off toggle is in
+   ✨ Actions only, so these must go false once dressed/wearing */
+const wearNear=()=>biniGift==='opened';
+const dressNear=()=>giftState==='opened'&&
+ Math.hypot(g.x-c.x,g.z-c.z)<3.5;
+function call(auto){
+ /* Santa comes on his own ONLY the first time: the auto chance is
+    consumed (and persisted) by the first auto attempt, and also by
+    a manual call, so he never arrives unprompted a second time.
+    After that he comes only when Bini calls from ✨ Actions. */
+ if(auto&&S2.autoDone)return;
+ if(!S2.autoDone){S2.autoDone=true;saveS2()}
+ if(phase!=='idle'){if(B.say&&!auto)B.say('Bini','Santa is already on his way! 🎅',3500);return}
+ if(giftState==='gift'||biniGift==='gift'){
+  if(B.say&&!auto)B.say('Bini','Santa already left a gift — open it! 🎁',4000);return}
+ S2.visits++;saveS2();
+ visitGift=S2.gifts===0?1:(S2.gifts===1?2:0);
+ /* stop beside Bini, arrive riding on the snow from the west */
+ stop.x=g.x+3.6;stop.z=g.z+1.2;
+ from.x=stop.x-30;from.z=stop.z-9;to.x=stop.x+32;to.z=stop.z-7;
+ phase='arrive';phaseT=0;grp.visible=true;
+ grp.position.set(from.x,H(from.x,from.z),from.z);
+ if(B.say)B.say('Bini','Listen... sleigh bells on the snow! Santa is coming! 🎅',5200);
+ try{tone('sine',1568,1568,.8,.04);tone('sine',2093,2093,.9,.03,.15)}catch(e){}}
+function openGift(){
+ if(!giftNear())return;
+ lid.visible=true;
+ for(let k=0;k<8;k++)heart(false,gx+Math.random()*.6-.3,1+Math.random()*.5,gz+Math.random()*.6-.3);
+ try{tone('sine',1318,1318,1,.05);tone('sine',1760,1760,1.2,.04,.12)}catch(e){}
+ if(biniGift==='gift'){saveBiniGift('opened');miniBini.visible=true;
+  if(B.say)B.say('Bini','A glowing star hairpin and a cosy pink scarf — for me! ⭐💗',6500);
+  if(B.mem)B.mem('binigift','Santa\'s second gift was just for Bini: a glowing star hairpin and a cosy pink scarf.');return}
+ if(giftState!=='gift')return;
+ saveGift('opened');mini.visible=true;
+ if(B.say)B.say('Bini','Cute clothes and a little hat — for the cat! 🐱🎀',6000);
+ if(B.done)B.done('xsanta');
+ if(B.mem)B.mem('santagift','Santa rode his sleigh on the snow and left Bini a gift: cute clothes and a hat for the cat.')}
+function toggleBiniOutfit(){ /* ✨ Actions menu only */
+ if(biniGift!=='wearing')return;
+ const on=!biniOutfit.visible;biniOutfit.visible=on;biniScarf.visible=on;
+ try{localStorage.setItem('bini-bini-outfit-on',on?'1':'0')}catch(e){}
+ if(B.say)B.say('Bini',on?'Star hairpin and scarf back on! ⭐':'Off they come, safe and sound.',4000)}
+function wearBini(){ /* first wear, near the opened gift */
+ if(biniGift!=='opened')return;
+ saveBiniGift('wearing');biniOutfit.visible=true;biniScarf.visible=true;
+ try{localStorage.setItem('bini-bini-outfit-on','1')}catch(e){}
+ giftGrp.visible=false;g.wave=2;
+ if(B.say)B.say('Bini','I love it! Glowing star and a cosy scarf! ⭐💗',6500);
+ for(let k=0;k<10;k++)heart(false,g.x+Math.random()*.8-.4,1.3+Math.random()*.6,g.z+Math.random()*.8-.4);
+ try{tone('sine',1568,1568,1,.05);tone('sine',2093,2093,1.2,.04,.15)}catch(e){}
+ if(B.done)B.done('xbinigift');
+ if(B.mem)B.mem('biniwearing','Bini wore Santa\'s glowing star hairpin and pink scarf, smiling under the Christmas lights.')}
+function toggleCatOutfit(){ /* ✨ Actions menu only */
+ if(giftState!=='dressed')return;
+ const on=!outfit.visible;outfit.visible=on;catHat.visible=on;
+ try{localStorage.setItem('bini-cat-outfit-on',on?'1':'0')}catch(e){}
+ if(B.say)B.say('Bini',on?'Back on it goes. So cute! 🐱':'Off it comes, little one.',4000)}
+function dressCat(){ /* first dress, near the cat */
+ if(!dressNear())return;
+ saveGift('dressed');outfit.visible=true;catHat.visible=true;
+ try{localStorage.setItem('bini-cat-outfit-on','1')}catch(e){}
+ if(biniGift!=='gift'&&biniGift!=='opened')giftGrp.visible=false;
+ c.pet=2.5;c.vy=3.2;c.slp=false; /* happy jump + purr */
+ g.wave=1.6;
+ if(B.say)B.say('Bini','Look at you! The cutest cat in the garden! 🐱💗',6000);
+ for(let k=0;k<8;k++)heart(false,c.x+Math.random()*.7-.35,.9+Math.random()*.5,c.z+Math.random()*.7-.35);
+ try{meow();tone('sine',1568,1568,1,.05,.3)}catch(e){}
+ if(B.done)B.done('xcatgift');
+ if(B.mem)B.mem('catdressed','Bini dressed the cat in the pink sweater and hat from Santa. The cat purred and jumped with joy.')}
+function stockingGift(){const today=new Date().toDateString();let last='';
+ try{last=localStorage.getItem('bini-stocking')||''}catch(e){}
+ const gifts=['a tiny golden bell that rings by itself 🔔',
+  'a warm pair of mittens with little tulips on them 🧤',
+  'a chocolate star wrapped in gold paper ⭐',
+  'a tiny snow globe with the garden inside ❄️',
+  'a red ribbon for the cat, who looks very proud 🎀'];
+ if(last===today){if(B.say)B.say('Bini','The stocking is empty now — Santa will refill it tomorrow!',4200);return}
+ try{localStorage.setItem('bini-stocking',today)}catch(e){}
+ const gft=gifts[Math.floor(Math.random()*gifts.length)];
+ if(B.say)B.say('Bini','In the stocking: '+gft,6000);
+ if(B.mem)B.mem('stocking','Bini found '+gft+' in the Christmas stocking.')}
+const ease=k=>k*k*(3-2*k);
+function step(dt){try{
+ const xmas=B.christmas&&B.christmas.on&&B.christmas.on();
+ if(xmas&&started&&C.n>.35&&phase==='idle'&&!S2.autoDone){
+  autoT-=dt;if(autoT<=0)call(true)} /* Santa comes on his own ONCE only */
+ /* glow pulse */
+ const gp2=.8+.2*Math.sin(t*5);
+ lanterns.forEach((l,i)=>{const sc=1.05+.18*Math.sin(t*5+i*1.7);l.scale.set(sc,sc,1)});
+ sleighGlow.material.opacity=.3+.07*Math.sin(t*3.2);
+ pomGlow.scale.setScalar(.7+.14*gp2);brimGlow.material.opacity=.38+.12*gp2;
+ hairStarGlow.material.opacity=.45+.2*Math.sin(t*4);
+ /* buttons follow state/proximity */
+ giftBtn.style.display=giftNear()?'block':'none';
+ wearBtn.style.display=wearNear()?'block':'none';
+ wearBtn.textContent='⭐ Wear star hairpin + scarf (X)';
+ dressBtn.style.display=dressNear()?'block':'none';
+ dressBtn.textContent='🐱 Dress the cat (X)';
+ /* gift sparkle + opened lid toss */
+ if(giftGrp.visible){ring.scale.setScalar(1+.12*Math.sin(t*4));
+  mini.rotation.y+=dt*.8;mini.position.y=.55+.06*Math.sin(t*3);
+  miniBini.rotation.y+=dt*.8;miniBini.position.y=.55+.06*Math.sin(t*3+1);
+  miniStar.rotation.z=Math.sin(t*2.5)*.18;
+  if((giftState==='opened'||biniGift==='opened')&&lid.visible){
+   lid.position.x+=dt*1.6;lid.position.y+=dt*1.2;
+   lid.rotation.z+=dt*4;if(lid.position.x>1.6)lid.visible=false}}
+ if(phase==='idle'){trailStep(dt,0);return}
+ phaseT+=dt;
+ let x,z,moving=0;
+ if(phase==='arrive'){const k=Math.min(1,phaseT/7),e=ease(k);
+  x=from.x+(stop.x-from.x)*e;z=from.z+(stop.z-from.z)*e;moving=1-k;
+  if(k>=1){phase='pause';phaseT=0;
+   if(visitGift===1){placeGift(stop.x+1.8,stop.z+1.6,false,1);
+    saveGift('gift');S2.gifts=1;saveS2();
+    if(B.say)B.say('Santa','Ho ho ho! A gift for Bini — and someone small and furry! 🎁',6000)}
+   else if(visitGift===2){placeGift(stop.x+1.8,stop.z+1.6,false,2);
+    saveBiniGift('gift');S2.gifts=2;saveS2();
+    if(B.say)B.say('Santa','Ho ho ho! This time the surprise is just for Bini! ⭐🎁',6000)}
+   else if(B.say)B.say('Santa','Ho ho ho! Just came to see Bini and the garden! 🎅',6000);
+   for(let k2=0;k2<6;k2++)heart(false,stop.x+Math.random(),1.6+Math.random()*.4,stop.z+Math.random()*.6-.3)}}
+ else if(phase==='pause'){x=stop.x;z=stop.z;
+  sArm.rotation.z=2.4+Math.sin(t*7)*.4; /* wave */
+  if(phaseT>4){phase='depart';phaseT=0;sArm.rotation.z=0;
+   if(B.say)B.say('Bini',visitGift?'Thank you, Santa! Merry Christmas! 🎄':'See you again, Santa! Call you soon! 🎅',5000)}}
+ else{const k=Math.min(1,phaseT/7),e=ease(k);
+  x=stop.x+(to.x-stop.x)*e;z=stop.z+(to.z-stop.z)*e;moving=k;
+  if(k>=1){phase='idle';grp.visible=false;return}}
+ const dx=(phase==='depart'?to.x-stop.x:stop.x-from.x),
+       dz=(phase==='depart'?to.z-stop.z:stop.z-from.z);
+ grp.rotation.y=-Math.atan2(dz,dx);
+ grp.position.set(x,H(x,z)+.04+Math.abs(Math.sin(t*6))*.05*moving,z);
+ grp.rotation.z=Math.sin(t*6)*.02*moving;
+ trailStep(dt,phase==='pause'?0:Math.max(.25,moving));
+ deer.forEach((dr,i)=>{dr.d.position.y=Math.abs(Math.sin(t*7+i*2))*.09*moving;
+  dr.hd.rotation.z=Math.sin(t*7+i*2)*.07*moving;
+  dr.legs.forEach((lp,j)=>{lp.rotation.z=
+   Math.sin(t*9+i*2+(j%2?Math.PI:0)+(j>1?.6:0))*.55*moving})});
+}catch(e){console.warn('santa',e)}}
+const _wSanta=worldStep;worldStep=dt=>{_wSanta(dt);step(dt)};
+if(window.BG){window.BG.santa={call:()=>call(false),callAuto:()=>call(true),
+  openGift,dressCat,wearBini,toggleCatOutfit,toggleBiniOutfit,giftNear,dressNear,wearNear,
+  state:()=>({phase,gift:giftState,biniGift,gx,gz,visible:grp.visible,
+   outfit:outfit.visible,wearing:biniOutfit.visible,autoDone:S2.autoDone,
+   gifts:S2.gifts,visits:S2.visits,visitGift})};
+ window.BG.stockingGift=stockingGift}
+/* debug deep links for screenshot checks */
+const q=location.search;
+if(/[?&]santa=/.test(q)){started=true;
+ const intro=document.getElementById('intro');if(intro)intro.remove();
+ if(B.christmas)B.christmas.set(true,true);
+ g.x=-3;g.z=-15;g.rot=2.2;c.x=-1.8;c.z=-15.8;c.rot=-2;c.pet=0;
+ cYaw=-2.35;cp=.3;dist=8;try{setMode(0)}catch(e){}
+ if(/santa=glow/.test(q))setTimeout(()=>{call();phase='pause';phaseT=0;grp.position.set(stop.x,H(stop.x,stop.z)+.04,stop.z);grp.rotation.y=-Math.atan2(stop.z-from.z,stop.x-from.x);placeGift(stop.x+1.8,stop.z+1.6,false,visitGift||1);for(let i=0;i<70;i++)trailStep(.12,1)},500);
+ else if(/santa=ground/.test(q))setTimeout(()=>{call();phase='pause';phaseT=0;grp.position.set(stop.x,H(stop.x,stop.z)+.04,stop.z);grp.rotation.y=-Math.atan2(stop.z-from.z,stop.x-from.x);placeGift(stop.x+1.8,stop.z+1.6,false,1);saveGift('gift')},500);
+ else if(/santa=gift/.test(q))setTimeout(()=>{saveGift('gift');
+  placeGift(-1.2,-13.4,false);g.x=-2.4;g.z=-14.6;g.rot=2.2;c.x=-3.4;c.z=-15.4},500);
+ else if(/santa=dressed/.test(q))setTimeout(()=>{saveGift('opened');
+  placeGift(-1.2,-13.4,true,1);g.x=-2.8;g.z=-14.8;g.rot=1.9;
+  c.x=-1.9;c.z=-15.2;dressCat()},700);
+ else if(/santa=binigift/.test(q))setTimeout(()=>{S2.gifts=2;saveS2();
+  saveBiniGift('gift');placeGift(-1.2,-13.4,false,2);
+  g.x=-2.4;g.z=-14.6;g.rot=2.2;c.x=-3.4;c.z=-15.4;openGift()},600);
+ else if(/santa=outfits/.test(q))setTimeout(()=>{S2.gifts=2;S2.autoDone=true;saveS2();
+  saveGift('dressed');outfit.visible=true;catHat.visible=true;
+  saveBiniGift('wearing');biniOutfit.visible=true;biniScarf.visible=true;
+  giftGrp.visible=false;
+  g.x=-2.6;g.z=-14.9;g.rot=2.2;c.x=-3.3;c.z=-15.3;c.rot=2.2;c.pet=0;
+  cYaw=2.2;cp=.18;dist=3.4},700);
+ else if(/santa=wearing/.test(q))setTimeout(()=>{S2.gifts=2;saveS2();
+  saveBiniGift('opened');placeGift(-1.2,-13.4,true,2);
+  g.x=-2.6;g.z=-14.9;g.rot=2.2;c.x=-3.6;c.z=-15.6;wearBini();
+  cYaw=-2.35;cp=.22;dist=4.2},700)}
 })();
 
 /* Debug deep links for screenshot checks:
